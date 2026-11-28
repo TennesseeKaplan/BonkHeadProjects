@@ -6,6 +6,10 @@ import '@blueprintjs/core/lib/css/blueprint.css';
 import './styles.css';
 import * as liveTracker from './tracker-api.js';
 import { createTestTracker } from './test-tracker.js';
+import { DraftPreview, DraftSlip } from './DraftSlip.jsx';
+import { readDraft } from './draft-slip.js';
+
+const prototypeOnly = import.meta.env.VITE_TRACKER_TEST_ONLY === '1';
 
 const roster = ['Jack', 'Danny', 'Carl', 'Chase', 'Kyle'];
 const testTracker = createTestTracker(roster.length);
@@ -77,7 +81,7 @@ function History({ weeks }) {
 }
 
 function Tracker({ testMode, onToggleMode }) {
-  const api = testMode ? testTracker : liveTracker;
+  const api = prototypeOnly || testMode ? testTracker : liveTracker;
   const [weeks, setWeeks] = useState(null);
   const [tab, setTab] = useState('current');
   const [manage, setManage] = useState(false);
@@ -196,6 +200,7 @@ function Tracker({ testMode, onToggleMode }) {
             aria-pressed={manage} onClick={() => setManage(!manage)} />
         </div>
       </section>
+      {testMode && <DraftSlip key={weekKey} roster={roster} picks={entry.picks} />}
     </>
   );
 
@@ -204,8 +209,8 @@ function Tracker({ testMode, onToggleMode }) {
       <header className="masthead"><div className="masthead-inner">
         <span className="brand-icon"><Icon icon="th-list" size={22} /></span>
         <h1>Bozo Lay Tracker</h1>
-        <Button className="mode-toggle" small intent={testMode ? 'warning' : 'none'}
-          text="Test mode" aria-pressed={testMode} disabled={busy} onClick={onToggleMode} />
+        {!prototypeOnly && <Button className="mode-toggle" small intent={testMode ? 'warning' : 'none'}
+          text="Test mode" aria-pressed={testMode} disabled={busy} onClick={onToggleMode} />}
       </div></header>
       <main>
         {testMode && <Callout className="test-banner" intent="warning" title="Test mode is on">
@@ -227,9 +232,10 @@ function Tracker({ testMode, onToggleMode }) {
 }
 
 function App() {
-  const [testMode, setTestMode] = useState(false);
+  const [testMode, setTestMode] = useState(prototypeOnly);
   return <Tracker key={testMode ? 'test' : 'live'} testMode={testMode}
     onToggleMode={() => setTestMode((current) => !current)} />;
 }
 
-createRoot(document.getElementById('root')).render(<App />);
+const draft = readDraft(window.location.hash);
+createRoot(document.getElementById('root')).render(draft ? <DraftPreview draft={draft} /> : <App />);
