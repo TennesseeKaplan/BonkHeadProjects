@@ -34,9 +34,6 @@ export function createTestTracker(memberCount) {
         entry.bozos = marked ? [...new Set([...entry.bozos, member])] : entry.bozos.filter((id) => id !== member);
       });
     },
-    changeTurn(week, member) {
-      edit(week, (entry) => { entry.assigned = member; });
-    },
     finalizeWeek(week) {
       edit(week, (entry, weeks) => {
         if (Object.keys(entry.picks).length !== memberCount || !entry.bozos.length) {

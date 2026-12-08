@@ -8,8 +8,10 @@ import * as liveTracker from './tracker-api.js';
 import { createTestTracker } from './test-tracker.js';
 
 const roster = ['Jack', 'Danny', 'Carl', 'Chase', 'Kyle'];
-const testTracker = createTestTracker(roster.length);
+const testMode = import.meta.env.VITE_TRACKER_TEST_ONLY === '1';
+const api = testMode ? createTestTracker(roster.length) : liveTracker;
 const day = 86400000;
+const firstBozoAssignmentWeek = '2026-12-07';
 const dateFormat = new Intl.DateTimeFormat('en-US', {
   month: 'short', day: 'numeric', timeZone: 'UTC',
 });
@@ -17,6 +19,17 @@ const weekendLabel = (start) => {
   const monday = Date.parse(start);
   return dateFormat.formatRange(new Date(monday + 5 * day), new Date(monday + 6 * day));
 };
+
+function assigneeNames(weeks, weekKey, entry) {
+  if (weekKey >= firstBozoAssignmentWeek) {
+    const previousKey = new Date(Date.parse(weekKey) - 7 * day).toISOString().slice(0, 10);
+    const previous = weeks[previousKey];
+    if (previous?.finalized && previous.bozos.length) {
+      return roster.filter((_, index) => previous.bozos.includes(index + 1)).join(' or ');
+    }
+  }
+  return roster[entry.assigned - 1];
+}
 
 function BozoButton({ name, marked, disabled, onClick }) {
   return <Button className="bozo-button" large intent="danger" disabled={disabled}
@@ -64,7 +77,7 @@ function History({ weeks }) {
   return entries.map(([key, entry]) => (
     <Card key={key} className="history-card">
       <h2>Weekend {weekendLabel(key)}, {new Date(Date.parse(key) + 6 * day).getUTCFullYear()}</h2>
-      <p>{roster[entry.assigned - 1]} was putting in the Lay</p>
+      <p>{assigneeNames(weeks, key, entry)} was putting in the Lay</p>
       <ul>{roster.map((name, index) => {
         const member = index + 1;
         const marked = entry.bozos.includes(member);
@@ -76,11 +89,9 @@ function History({ weeks }) {
   ));
 }
 
-function Tracker({ testMode, onToggleMode }) {
-  const api = testMode ? testTracker : liveTracker;
+function Tracker() {
   const [weeks, setWeeks] = useState(null);
   const [tab, setTab] = useState('current');
-  const [manage, setManage] = useState(false);
   const [notice, setNotice] = useState('');
   const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -157,21 +168,13 @@ function Tracker({ testMode, onToggleMode }) {
       <section className="feature" aria-label="Weekly assignment">
         <div>
           <span className="feature-label"><Icon icon="calendar" /> Weekend {weekendLabel(weekKey)}</span>
-          <h2>{roster[entry.assigned - 1]} is putting in the Lay</h2>
+          <h2>{assigneeNames(weeks, weekKey, entry)} is putting in the Lay</h2>
         </div>
         <div className="deadline"><Icon icon="time" /><div>Pick deadline<strong>Sat · Noon ET</strong></div></div>
       </section>
       <section className="picks" aria-labelledby="picks-heading">
         <div className="picks-heading"><h2 id="picks-heading">Weekly picks</h2><span>{count} of {roster.length} in</span></div>
         <ProgressBar value={count / roster.length} stripes={false} animate={false} aria-label="Pick submissions" />
-        {manage && <label className="grade assignment">Putting in the Lay
-          <select value={entry.assigned} disabled={busy || !weeks} onChange={(event) => {
-            const member = Number(event.target.value);
-            void update(weekKey, () => api.changeTurn(weekKey, member), (current) => ({ ...current, assigned: member }), 'Turn updated.');
-          }}>
-            {roster.map((name, index) => <option key={name} value={index + 1}>{name}</option>)}
-          </select>
-        </label>}
         {weeks && roster.map((name, index) => {
           const member = index + 1;
           const marked = entry.bozos.includes(member);
@@ -184,17 +187,15 @@ function Tracker({ testMode, onToggleMode }) {
               return { ...current, picks };
             }, `${name}’s pick ${text ? 'saved' : 'cleared'}.`)} />;
         })}
-        <div className="actions">
-          {allPicksIn && entry.bozos.length > 0 && (
+        {allPicksIn && entry.bozos.length > 0 && (
+          <div className="actions">
             <Button large intent="primary" text="Finalize week" disabled={busy}
               onClick={() => {
                 void update(weekKey, () => api.finalizeWeek(weekKey), null, 'Weekend finalized. The next weekend is open.')
                   .then((saved) => { if (saved && testMode) setTab('history'); });
               }} />
-          )}
-          <Button minimal icon="edit" text={manage ? 'Done editing' : 'Edit turn'}
-            aria-pressed={manage} onClick={() => setManage(!manage)} />
-        </div>
+          </div>
+        )}
       </section>
     </>
   );
@@ -204,8 +205,6 @@ function Tracker({ testMode, onToggleMode }) {
       <header className="masthead"><div className="masthead-inner">
         <span className="brand-icon"><Icon icon="th-list" size={22} /></span>
         <h1>Bozo Lay Tracker</h1>
-        <Button className="mode-toggle" small intent={testMode ? 'warning' : 'none'}
-          text="Test mode" aria-pressed={testMode} disabled={busy} onClick={onToggleMode} />
       </div></header>
       <main>
         {testMode && <Callout className="test-banner" intent="warning" title="Test mode is on">
@@ -226,10 +225,4 @@ function Tracker({ testMode, onToggleMode }) {
   );
 }
 
-function App() {
-  const [testMode, setTestMode] = useState(false);
-  return <Tracker key={testMode ? 'test' : 'live'} testMode={testMode}
-    onToggleMode={() => setTestMode((current) => !current)} />;
-}
-
-createRoot(document.getElementById('root')).render(<App />);
+createRoot(document.getElementById('root')).render(<Tracker />);

@@ -49,7 +49,3 @@ export function setBozo(week, member, marked) {
       })
     : request(`tracker_bozos?week_start=eq.${week}&member_id=eq.${member}`, { method: 'DELETE' });
 }
-
-export function changeTurn(week, member) {
-  return request(`tracker_weeks?week_start=eq.${week}`, { method: 'PATCH', body: { assigned_member_id: member } });
-}
